@@ -322,6 +322,27 @@ button:focus-visible,select:focus-visible,input:focus-visible,[tabindex]:focus-v
 :root.xl .pbody,:root.xl .follow,:root.xl .maplibregl-popup-content,:root.xl .klist{zoom:1.18}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 @media(max-width:600px){.onb{left:12px;right:12px;width:auto;bottom:calc(var(--sh,200px) + 12px)}.toast{top:10px}}
+
+/* ---------- Plan schématique animé */
+.plan{position:fixed;inset:0;z-index:9;background:var(--bg);touch-action:none;user-select:none;-webkit-user-select:none}
+.plan[hidden]{display:none}
+.plan svg{width:100%;height:100%;display:block;cursor:grab}
+.plan svg.drag{cursor:grabbing}
+.plan .pl-lbl{font:600 .26px Archivo,sans-serif;fill:var(--ink);paint-order:stroke;stroke:var(--bg);stroke-width:.07px;stroke-linejoin:round}
+.plan .pl-lbl.term{font-weight:800;font-size:.3px}
+.plan svg.zout .pl-lbl.minor{display:none}
+.plan .pl-st{cursor:pointer}
+.plan .pl-tk{cursor:pointer;transition:transform .35s linear}
+.plan .pl-tk.es{opacity:.62}
+.plan .pl-tk text{font:800 .2px Archivo,sans-serif;fill:#fff;text-anchor:middle;dominant-baseline:central;pointer-events:none}
+.plan .pl-badge text{font:800 .24px Archivo,sans-serif;fill:#fff;text-anchor:middle;dominant-baseline:central}
+.plbar{position:absolute;top:14px;right:14px;display:flex;gap:6px;align-items:center}
+.plbar button{height:36px;min-width:36px;padding:0 12px;border-radius:10px;border:1px solid var(--line2);background:var(--panel);color:var(--ink);font:700 13px Archivo,sans-serif;cursor:pointer;backdrop-filter:blur(8px)}
+.plbar button:hover{background:var(--hover)}
+.plinfo{position:absolute;right:14px;bottom:14px;max-width:300px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:8px 12px;font-size:12px;color:var(--mute);backdrop-filter:blur(8px)}
+.plinfo b{color:var(--ink)}
+.plmsg{position:absolute;inset:0;display:grid;place-items:center;color:var(--mute);font-size:15px;pointer-events:none}
+@media(max-width:600px){.plbar{top:10px;right:10px}.plinfo{display:none}}
 </style>
 </head>
 <body>
@@ -380,6 +401,7 @@ button:focus-visible,select:focus-visible,input:focus-visible,[tabindex]:focus-v
 </div>
 <div class="banner" id="banner" hidden role="alert" title="Toucher pour masquer"></div>
 <div class="toast" id="toast" hidden role="status" aria-live="polite"></div>
+<div class="plan" id="plan" hidden role="dialog" aria-label="Plan schématique du tram en direct"><svg id="plsvg" aria-hidden="true"><g id="plg"><g id="plstatic"></g><g id="pltk"></g></g></svg><div class="plmsg" id="plmsg"></div><div class="plbar"><button type="button" id="plin" aria-label="Zoomer">+</button><button type="button" id="plout" aria-label="Dézoomer">−</button><button type="button" id="plfit">Ajuster</button><button type="button" id="plclose">Carte</button></div><div class="plinfo"><b>Plan schématique</b> · rames en direct (pâles : position estimée). Touchez une rame pour la suivre, une station pour ses départs.</div></div>
 <div class="onb" id="onb" hidden role="dialog" aria-label="Premiers pas"></div>
 <div class="follow" id="follow" hidden></div>
 <div class="rclock" id="rclock" hidden></div>
@@ -514,6 +536,7 @@ map.addControl(new maplibregl.NavigationControl({visualizePitch:true}),'top-righ
 // Boutons ajoutés sous le zoom : menu Affichage, vue à plat / 3D, recentrer
 map.addControl({onAdd(){const d=document.createElement('div');d.className='maplibregl-ctrl maplibregl-ctrl-group mctl';
  d.innerHTML='<button type="button" id="bdisp" title="Affichage : calques, thème, légende" aria-label="Affichage" aria-expanded="false" aria-controls="disp"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="m12 3 9 5-9 5-9-5 9-5z"/><path d="m3 13 9 5 9-5"/></svg></button>'+
+ '<button type="button" id="bplan" title="Plan schématique animé" aria-label="Plan schématique animé"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 18h5l8-12h5"/><path d="M3 6h5l3 4.5"/><circle cx="8" cy="18" r="1.6" fill="currentColor"/><circle cx="16" cy="6" r="1.6" fill="currentColor"/></svg></button>'+
  '<button type="button" id="view" title="Passer en vue à plat" aria-label="Passer en vue à plat">2D</button>'+
  '<button type="button" id="home" title="Recentrer sur Bordeaux" aria-label="Recentrer sur Bordeaux"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg></button>';
  return d},onRemove(){}},'top-right');
@@ -900,7 +923,7 @@ function render(){
  const lod=OPT?(z<12.2?0:z<14?1:2):2;
  const bb=map.getBounds(),mx=(bb.getEast()-bb.getWest())*.2,my=(bb.getNorth()-bb.getSouth())*.2;
  const W=bb.getWest()-mx,E=bb.getEast()+mx,S=bb.getSouth()-my,N=bb.getNorth()+my;
- const inView=ll=>!OPT||(ll[1]>=W&&ll[1]<=E&&ll[0]>=S&&ll[0]<=N);
+ const inView=ll=>!plan.on&&(!OPT||(ll[1]>=W&&ll[1]<=E&&ll[0]>=S&&ll[0]<=N));
  const hide=null;
  const A=[],B=[],lab=[],BF=[],BL=[];let nb=0,no=0;
  items=[];LINES.forEach(l=>l.count=0);
@@ -1765,15 +1788,161 @@ tg.addEventListener('click',()=>{
 qIn.addEventListener('focus',()=>{if(isMobile())setSnap('full')});
 addEventListener('resize',()=>setSnap(sheetSnap));
 setSnap('peek');setViewBtn();
+
+// --- Plan schématique animé : le réseau de tram redessiné façon plan de métro (traits à 45°), rames en direct
+const plan={on:false,built:false,k:1,tx:0,ty:0,marks:new Map()};
+const PU=46; // pixels par unité du plan à l'échelle 1
+const planEl=document.getElementById('plan'),plSvg=document.getElementById('plsvg'),plG=document.getElementById('plg');
+const f3=v=>(Math.round(v*1000)/1000).toString();
+function buildPlan(){
+ const N=new Map(),E=new Map(),seqs=[];
+ const key=ref=>stops[ref]?norm(stops[ref].name):null;
+ for(const j of journeys){
+  if(!LBY[j.line])continue;const ks=[];
+  for(const c of j.calls){const k=key(c.ref);if(!k)continue;if(ks[ks.length-1]!==k)ks.push(k);
+   let n=N.get(k);if(!n){n={k,name:stops[c.ref].name,lat:0,lon:0,cnt:0,lines:new Set(),refs:new Set(),deg:{}};N.set(k,n)}
+   if(!n.refs.has(c.ref)){n.refs.add(c.ref);n.lat+=stops[c.ref].lat;n.lon+=stops[c.ref].lon;n.cnt++}n.lines.add(j.line)}
+  if(ks.length>1)seqs.push({line:j.line,ks});
+ }
+ if(N.size<20)return false;
+ const KXm=111320*Math.cos(44.84*Math.PI/180);
+ for(const n of N.values()){n.lat/=n.cnt;n.lon/=n.cnt;n.gx=n.lon*KXm;n.gy=-n.lat*111320}
+ // arêtes entre stations consécutives, avec une direction lissée sur les voisines (évite les zigzags)
+ for(const s of seqs){const ks=s.ks;
+  for(let i=0;i+1<ks.length;i++){const a=ks[i],b=ks[i+1];if(a===b)continue;
+   const lo=a<b?a:b,hi=a<b?b:a,id=lo+'|'+hi;let e=E.get(id);if(!e){e={id,a:lo,b:hi,lines:new Set(),dx:0,dy:0};E.set(id,e)}
+   if(!e.lines.has(s.line)){e.lines.add(s.line);const A=N.get(e.a),B=N.get(e.b);
+    const p=N.get(ks[Math.max(0,i-1)]),q=N.get(ks[Math.min(ks.length-1,i+2)]);
+    const sx=B.gx-A.gx,sy=B.gy-A.gy;let vx=q.gx-p.gx,vy=q.gy-p.gy;if(vx*sx+vy*sy<0){vx=-vx;vy=-vy}
+    const l1=Math.hypot(sx,sy)||1,l2=Math.hypot(vx,vy)||1;e.dx+=.6*sx/l1+.4*vx/l2;e.dy+=.6*sy/l1+.4*vy/l2}
+  }}
+ const edges=[...E.values()],ns=[...N.values()];
+ const gl=edges.map(e=>{const a=N.get(e.a),b=N.get(e.b);return Math.hypot(b.gx-a.gx,b.gy-a.gy)}).sort((x,y)=>x-y);
+ const L=gl[gl.length>>1]||500;
+ for(const e of edges){const a=N.get(e.a),b=N.get(e.b),gL=Math.hypot(b.gx-a.gx,b.gy-a.gy);
+  const ang=Math.round(Math.atan2(e.dy,e.dx)/(Math.PI/4))*(Math.PI/4),len=Math.max(1,Math.min(1.6,Math.pow(gL/L,.25)));
+  e.tx=Math.cos(ang)*len;e.ty=Math.sin(ang)*len;
+  e.ls=[...e.lines].sort((x,y)=>LINES.findIndex(l=>l.id===x)-LINES.findIndex(l=>l.id===y));
+  for(const l of e.lines){a.deg[l]=(a.deg[l]||0)+1;b.deg[l]=(b.deg[l]||0)+1}}
+ // relaxation : chaque arête tend vers sa direction à 45° et sa longueur cible, en gardant l'allure de la ville
+ for(const n of ns){n.x=n.ax=n.gx/L;n.y=n.ay=n.gy/L}
+ for(let it=0;it<1200;it++){
+  for(const e of edges){const a=N.get(e.a),b=N.get(e.b),ex=(b.x-a.x)-e.tx,ey=(b.y-a.y)-e.ty;a.x+=ex*.3;a.y+=ey*.3;b.x-=ex*.3;b.y-=ey*.3}
+  if(it<150)for(const n of ns){n.x+=(n.ax-n.x)*.01;n.y+=(n.ay-n.y)*.01}
+  for(let i=0;i<ns.length;i++)for(let j=i+1;j<ns.length;j++){const a=ns[i],b=ns[j],dx=b.x-a.x,dy=b.y-a.y,d=Math.hypot(dx,dy);
+   if(d<1&&d>1e-6){const f=(1-d)/d*.5;a.x-=dx*f;a.y-=dy*f;b.x+=dx*f;b.y+=dy*f}}
+ }
+ plan.N=N;plan.edges=edges;plan.byLine=new Map();
+ for(const e of edges){const a=N.get(e.a),b=N.get(e.b),dx=b.x-a.x,dy=b.y-a.y,l=Math.hypot(dx,dy)||1;e.px=-dy/l;e.py=dx/l;e.ux=dx/l;e.uy=dy/l;
+  for(const id of e.ls){if(!plan.byLine.has(id))plan.byLine.set(id,[]);plan.byLine.get(id).push(e)}}
+ drawPlan();plan.built=true;return true;
+}
+const PW=.12; // écart entre deux lignes qui partagent la même voie
+const plOff=(e,id)=>(e.ls.indexOf(id)-(e.ls.length-1)/2)*PW;
+function drawPlan(){
+ const N=plan.N,ns=[...N.values()];let s='';
+ for(const e of plan.edges){const a=N.get(e.a),b=N.get(e.b);
+  for(const id of e.ls){const o=plOff(e,id);
+   s+='<line x1="'+f3(a.x+e.px*o)+'" y1="'+f3(a.y+e.py*o)+'" x2="'+f3(b.x+e.px*o)+'" y2="'+f3(b.y+e.py*o)+'" stroke="'+LBY[id].color+'" stroke-width=".11" stroke-linecap="round"/>'}}
+ const near=(x,y,self)=>{let m=9;for(const n of ns)if(n!==self)m=Math.min(m,Math.hypot(n.x-x,n.y-y));
+  for(const e of plan.edges){const a=N.get(e.a),b=N.get(e.b);if(a===self||b===self)continue;m=Math.min(m,Math.hypot((a.x+b.x)/2-x,(a.y+b.y)/2-y)+.1)}return m};
+ for(const n of ns){
+  const inc=plan.edges.filter(e=>e.a===n.k||e.b===n.k);
+  const multi=n.lines.size>1,term=[...n.lines].some(l=>n.deg[l]===1);
+  const r=multi?Math.max(.14,n.lines.size*PW/2+.06):.075;
+  s+='<g class="pl-st" data-st="'+esc(n.k)+'"><circle cx="'+f3(n.x)+'" cy="'+f3(n.y)+'" r="'+f3(r)+'" fill="var(--bg)" stroke="'+(multi?'var(--ink)':LBY[[...n.lines][0]].color)+'" stroke-width="'+(multi?.045:.035)+'"/>';
+  // étiquette : du côté le plus dégagé, perpendiculaire à la ligne
+  let c2=0,s2=0;for(const e of inc){const t=Math.atan2(e.uy,e.ux);c2+=Math.cos(2*t);s2+=Math.sin(2*t)}
+  const th=Math.atan2(s2,c2)/2+Math.PI/2;let best=null;
+  for(const sg of [1,-1]){const d=r+.12,x=n.x+Math.cos(th)*d*sg,y=n.y+Math.sin(th)*d*sg,sc=near(x+Math.cos(th)*sg*.5,y+Math.sin(th)*sg*.2,n);if(!best||sc>best.sc)best={x,y,sc,nx:Math.cos(th)*sg,ny:Math.sin(th)*sg}}
+  const cls='pl-lbl'+(multi||term?' term':' minor');
+  if(Math.abs(best.ny)>.7){ // ligne horizontale : étiquette en biais, comme sur les plans de métro
+   const x=f3(best.x),y=f3(best.y+(best.ny>0?.08:0));
+   s+='<text class="'+cls+'" x="'+x+'" y="'+y+'" text-anchor="'+(best.ny<0?'start':'end')+'" transform="rotate(-40 '+x+' '+y+')">'+esc(n.name)+'</text></g>';
+  }else{
+   const anc=best.nx>.35?'start':best.nx<-.35?'end':'middle',dy=best.ny>.35?.22:best.ny<-.35?-.06:.09;
+   s+='<text class="'+cls+'" x="'+f3(best.x)+'" y="'+f3(best.y+dy)+'" text-anchor="'+anc+'">'+esc(n.name)+'</text></g>';
+  }
+ }
+ // pastilles de ligne aux terminus
+ for(const n of ns)for(const l of n.lines)if(n.deg[l]===1){const e=plan.edges.find(e=>(e.a===n.k||e.b===n.k)&&e.lines.has(l));if(!e)continue;
+  const sg=e.a===n.k?-1:1,x=n.x+e.ux*sg*.5+e.px*plOff(e,l),y=n.y+e.uy*sg*.5+e.py*plOff(e,l);
+  s+='<g class="pl-badge"><circle cx="'+f3(x)+'" cy="'+f3(y)+'" r=".2" fill="'+LBY[l].color+'"/><text x="'+f3(x)+'" y="'+f3(y)+'">'+LBY[l].name+'</text></g>'}
+ document.getElementById('plstatic').innerHTML=s;
+ document.getElementById('pltk').innerHTML='';plan.marks.clear();
+}
+function planApply(){plG.setAttribute('transform','translate('+plan.tx+','+plan.ty+') scale('+plan.k*PU+')');plSvg.classList.toggle('zout',plan.k<1.15)}
+function planFit(){
+ const ns=[...plan.N.values()];let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;for(const n of ns){x0=Math.min(x0,n.x);y0=Math.min(y0,n.y);x1=Math.max(x1,n.x);y1=Math.max(y1,n.y)}
+ const left=isMobile()?12:(panel.classList.contains('min')?24:346),bottom=isMobile()?(parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--sh'))||200)+12:24,top=60,right=24;
+ const W=innerWidth-left-right,H=innerHeight-top-bottom;
+ plan.k=Math.min(W/((x1-x0+1.2)*PU),H/((y1-y0+1.2)*PU));
+ plan.tx=left+W/2-(x0+x1)/2*plan.k*PU;plan.ty=top+H/2-(y0+y1)/2*plan.k*PU;planApply();
+}
+function planZoom(f,cx,cy){const k=Math.max(.25,Math.min(8,plan.k*f));cx=cx??innerWidth/2;cy=cy??innerHeight/2;
+ plan.tx=cx-(cx-plan.tx)*k/plan.k;plan.ty=cy-(cy-plan.ty)*k/plan.k;plan.k=k;planApply()}
+// position d'une rame sur le plan : projection sur les arêtes de sa ligne, puis report sur le dessin schématique
+function planTick(){
+ if(!plan.built)return;const N=plan.N,KXm=111320*Math.cos(44.84*Math.PI/180),seen=new Set(),box=document.getElementById('pltk');
+ for(const it of items){
+  if(!LBY[it.line]||it.kind==='bus'||it.kind==='boat')continue;const es=plan.byLine.get(it.line);if(!es)continue;
+  const gx=it.ll[1]*KXm,gy=-it.ll[0]*111320;let best=null;
+  for(const e of es){const a=N.get(e.a),b=N.get(e.b),dx=b.gx-a.gx,dy=b.gy-a.gy,L2=dx*dx+dy*dy||1;let t=((gx-a.gx)*dx+(gy-a.gy)*dy)/L2;t=Math.max(0,Math.min(1,t));
+   const d=Math.hypot(a.gx+t*dx-gx,a.gy+t*dy-gy);if(!best||d<best.d)best={d,e,t,dx,dy}}
+  if(!best||best.d>400)continue;
+  const e=best.e,a=N.get(e.a),b=N.get(e.b),o=plOff(e,it.line),x=a.x+(b.x-a.x)*best.t+e.px*o,y=a.y+(b.y-a.y)*best.t+e.py*o;
+  const hr=(it.h||0)*Math.PI/180,fw=Math.sin(hr)*best.dx-Math.cos(hr)*best.dy>=0;
+  const ang=Math.atan2(e.uy,e.ux)*180/Math.PI+(fw?0:180);
+  seen.add(it.key);let m=plan.marks.get(it.key);
+  if(!m){m=document.createElementNS('http://www.w3.org/2000/svg','g');m.setAttribute('class','pl-tk'+(it.kind==='gps'?'':' es'));m.dataset.tk=it.key;
+   m.innerHTML='<g class="dir"><path d="M.15,-.11 L.33,0 L.15,.11Z" fill="'+LBY[it.line].color+'" stroke="var(--bg)" stroke-width=".03"/></g><circle r=".17" fill="'+LBY[it.line].color+'" stroke="var(--bg)" stroke-width=".04"/><text>'+LBY[it.line].name+'</text>';
+   box.appendChild(m);plan.marks.set(it.key,m);m.style.transition='none';requestAnimationFrame(()=>{m.style.transition=''})}
+  m.style.transform='translate('+f3(x)+'px,'+f3(y)+'px)';m.firstChild.style.transform='rotate('+Math.round(ang)+'deg)';
+ }
+ for(const [k,m] of plan.marks)if(!seen.has(k)){m.remove();plan.marks.delete(k)}
+}
+function openPlan(){
+ if(!plan.built&&!buildPlan()){document.getElementById('plmsg').textContent='Chargement des horaires du tram…';planEl.hidden=false;plan.on=true;uiOpen();
+  const retry=()=>{if(!plan.on)return;if(buildPlan()){document.getElementById('plmsg').textContent='';planFit();planTick()}else setTimeout(retry,1500)};setTimeout(retry,1500);return}
+ if(follow)stopFollow();popup.remove();stopPopup.remove();openDisp(false);
+ planEl.hidden=false;plan.on=true;document.getElementById('plmsg').textContent='';planFit();planTick();uiOpen();
+ try{history.replaceState(history.state,'',location.pathname+location.search+'#plan')}catch(e){}
+}
+function closePlan(){planEl.hidden=true;plan.on=false;for(const m of plan.marks.values())m.remove();plan.marks.clear();
+ try{if(location.hash==='#plan')history.replaceState(history.state,'',location.pathname+location.search)}catch(e){}}
+document.getElementById('bplan').addEventListener('click',()=>plan.on?closePlan():openPlan());
+document.getElementById('plclose').addEventListener('click',closePlan);
+document.getElementById('plfit').addEventListener('click',planFit);
+document.getElementById('plin').addEventListener('click',()=>planZoom(1.4));
+document.getElementById('plout').addEventListener('click',()=>planZoom(1/1.4));
+plSvg.addEventListener('wheel',e=>{e.preventDefault();planZoom(Math.exp(-e.deltaY*.0015),e.clientX,e.clientY)},{passive:false});
+{ // glisser pour déplacer, pincer pour zoomer, toucher pour choisir
+ const pts=new Map();let moved=0,pinch=null;
+ plSvg.addEventListener('pointerdown',e=>{plSvg.setPointerCapture(e.pointerId);pts.set(e.pointerId,{x:e.clientX,y:e.clientY});moved=0;plSvg.classList.add('drag');
+  if(pts.size===2){const [p,q]=[...pts.values()];pinch={d:Math.hypot(p.x-q.x,p.y-q.y),k:plan.k}}});
+ plSvg.addEventListener('pointermove',e=>{const p=pts.get(e.pointerId);if(!p)return;const dx=e.clientX-p.x,dy=e.clientY-p.y;
+  if(pts.size===1){plan.tx+=dx;plan.ty+=dy;moved+=Math.abs(dx)+Math.abs(dy);planApply()}
+  p.x=e.clientX;p.y=e.clientY;
+  if(pts.size===2&&pinch){const [a,b]=[...pts.values()],d=Math.hypot(a.x-b.x,a.y-b.y);moved+=99;planZoom(pinch.k*d/pinch.d/plan.k,(a.x+b.x)/2,(a.y+b.y)/2)}});
+ const up=e=>{pts.delete(e.pointerId);if(pts.size<2)pinch=null;if(pts.size)return;plSvg.classList.remove('drag');
+  if(moved>6)return;const el=document.elementFromPoint(e.clientX,e.clientY);
+  const tk=el&&el.closest('[data-tk]');if(tk){const k=tk.dataset.tk;closePlan();startFollow(k);return}
+  const st=el&&el.closest('[data-st]');if(st){const g=[...stopGroups.values()].find(g=>g.n===st.dataset.st&&g.tram)||[...stopGroups.values()].find(g=>g.n===st.dataset.st);
+   if(g){closePlan();openStop(mergeNear(g),true)}}};
+ plSvg.addEventListener('pointerup',up);plSvg.addEventListener('pointercancel',up);
+ plSvg.addEventListener('dblclick',e=>planZoom(1.6,e.clientX,e.clientY));
+}
+addEventListener('resize',()=>{if(plan.on&&plan.built)planFit()});
+
 // Bouton retour (téléphone, navigateur) : ferme d'abord le menu, le suivi, l'onglet ou la bulle ouverts
 let uiPushed=false;
 function uiOpen(){if(uiPushed||kioskG)return;try{history.pushState({ui:1},'',location.href);uiPushed=true}catch(e){}}
 addEventListener('popstate',()=>{
  uiPushed=false;
- if(!disp.hidden)openDisp(false);else if(kioskG)closeKiosk();else if(follow)stopFollow();else if(tab){tab=null;renderSheet()}else if(stopPopup.isOpen())stopPopup.remove();else if(popup.isOpen())popup.remove();else return;
- if(!disp.hidden||follow||tab||stopPopup.isOpen())uiOpen();
+ if(!disp.hidden)openDisp(false);else if(plan.on)closePlan();else if(kioskG)closeKiosk();else if(follow)stopFollow();else if(tab){tab=null;renderSheet()}else if(stopPopup.isOpen())stopPopup.remove();else if(popup.isOpen())popup.remove();else return;
+ if(!disp.hidden||plan.on||follow||tab||stopPopup.isOpen())uiOpen();
 });
-addEventListener('keydown',e=>{if(e.key!=='Escape'||kioskG||!disp.hidden||document.activeElement===qIn)return;if(follow)stopFollow();else if(tab){tab=null;renderSheet()}});
+addEventListener('keydown',e=>{if(e.key!=='Escape'||kioskG||!disp.hidden||document.activeElement===qIn)return;if(plan.on)closePlan();else if(follow)stopFollow();else if(tab){tab=null;renderSheet()}});
 // Menu Affichage
 const disp=document.getElementById('disp'),bdisp=document.getElementById('bdisp');
 function openDisp(on){disp.hidden=!on;bdisp.setAttribute('aria-expanded',String(on));if(on)uiOpen();
@@ -1852,6 +2021,7 @@ map.on('load',async()=>{
  const kb=/#borne=([^&]+)/.exec(location.hash);if(kb)openKiosk(stopGroups.get(decodeURIComponent(kb[1])));
  restorePrefs();refreshFavs();if(!kb)autoLocate();checkWatches();
  if(!kb&&!LS.get('onb',0))setTimeout(()=>onboarding(0),1200);
+ if(location.hash==='#plan')setTimeout(openPlan,300);
  const slow=matchMedia('(prefers-reduced-motion: reduce)').matches;
  let last=0,prev=performance.now();
  // Cadence adaptative : vue d'ensemble = moins d'images (les rames bougent de moins d'un pixel), suivi = fluide
@@ -1862,7 +2032,8 @@ map.on('load',async()=>{
   if(OPT){const z=map.getZoom();iv=follow?33:z<12?400:z<13.5?220:z<15?120:66;if(!follow&&map.isMoving())iv=Math.max(iv,180)}
   if(slow)iv=2000;
   if(kioskG)iv=1e9;
-  if(now-last>iv){const t0=performance.now();render();const d=performance.now()-t0;pf.n++;pf.sum+=d;pf.max=Math.max(pf.max,d);last=now}
+  if(plan.on)iv=slow?2000:150;
+  if(now-last>iv){const t0=performance.now();render();if(plan.on)planTick();const d=performance.now()-t0;pf.n++;pf.sum+=d;pf.max=Math.max(pf.max,d);last=now}
   if(pbox&&now-pf.t0>2000){const s=(now-pf.t0)/1000;pbox.textContent=(OPT?'optimisé':'sans optimisation')+'\nrendu : '+(pf.sum/Math.max(1,pf.n)).toFixed(1)+' ms moy · '+pf.max.toFixed(0)+' max\nmises à jour : '+(pf.n/s).toFixed(1)+'/s · images : '+(pf.frames/s).toFixed(0)+'/s';Object.assign(pf,{n:0,sum:0,max:0,frames:0,t0:now})}
   requestAnimationFrame(loop)};
  requestAnimationFrame(loop);
