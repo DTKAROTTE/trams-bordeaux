@@ -1820,17 +1820,17 @@ function buildPlan(){
  const gl=edges.map(e=>{const a=N.get(e.a),b=N.get(e.b);return Math.hypot(b.gx-a.gx,b.gy-a.gy)}).sort((x,y)=>x-y);
  const L=gl[gl.length>>1]||500;
  for(const e of edges){const a=N.get(e.a),b=N.get(e.b),gL=Math.hypot(b.gx-a.gx,b.gy-a.gy);
-  const ang=Math.round(Math.atan2(e.dy,e.dx)/(Math.PI/4))*(Math.PI/4),len=Math.max(.85,Math.min(2.3,Math.sqrt(gL/L)));
+  const ang=Math.round(Math.atan2(e.dy,e.dx)/(Math.PI/4))*(Math.PI/4),len=Math.max(1,Math.min(1.6,Math.pow(gL/L,.25)));
   e.tx=Math.cos(ang)*len;e.ty=Math.sin(ang)*len;
   e.ls=[...e.lines].sort((x,y)=>LINES.findIndex(l=>l.id===x)-LINES.findIndex(l=>l.id===y));
   for(const l of e.lines){a.deg[l]=(a.deg[l]||0)+1;b.deg[l]=(b.deg[l]||0)+1}}
  // relaxation : chaque arête tend vers sa direction à 45° et sa longueur cible, en gardant l'allure de la ville
  for(const n of ns){n.x=n.ax=n.gx/L;n.y=n.ay=n.gy/L}
- for(let it=0;it<600;it++){
+ for(let it=0;it<1200;it++){
   for(const e of edges){const a=N.get(e.a),b=N.get(e.b),ex=(b.x-a.x)-e.tx,ey=(b.y-a.y)-e.ty;a.x+=ex*.3;a.y+=ey*.3;b.x-=ex*.3;b.y-=ey*.3}
-  const w=it<300?.015:.003;for(const n of ns){n.x+=(n.ax-n.x)*w;n.y+=(n.ay-n.y)*w}
-  if(it%4===0)for(let i=0;i<ns.length;i++)for(let j=i+1;j<ns.length;j++){const a=ns[i],b=ns[j],dx=b.x-a.x,dy=b.y-a.y,d=Math.hypot(dx,dy);
-   if(d<.8&&d>1e-6){const f=(.8-d)/d*.5;a.x-=dx*f;a.y-=dy*f;b.x+=dx*f;b.y+=dy*f}}
+  if(it<150)for(const n of ns){n.x+=(n.ax-n.x)*.01;n.y+=(n.ay-n.y)*.01}
+  for(let i=0;i<ns.length;i++)for(let j=i+1;j<ns.length;j++){const a=ns[i],b=ns[j],dx=b.x-a.x,dy=b.y-a.y,d=Math.hypot(dx,dy);
+   if(d<1&&d>1e-6){const f=(1-d)/d*.5;a.x-=dx*f;a.y-=dy*f;b.x+=dx*f;b.y+=dy*f}}
  }
  plan.N=N;plan.edges=edges;plan.byLine=new Map();
  for(const e of edges){const a=N.get(e.a),b=N.get(e.b),dx=b.x-a.x,dy=b.y-a.y,l=Math.hypot(dx,dy)||1;e.px=-dy/l;e.py=dx/l;e.ux=dx/l;e.uy=dy/l;
@@ -1855,8 +1855,14 @@ function drawPlan(){
   let c2=0,s2=0;for(const e of inc){const t=Math.atan2(e.uy,e.ux);c2+=Math.cos(2*t);s2+=Math.sin(2*t)}
   const th=Math.atan2(s2,c2)/2+Math.PI/2;let best=null;
   for(const sg of [1,-1]){const d=r+.12,x=n.x+Math.cos(th)*d*sg,y=n.y+Math.sin(th)*d*sg,sc=near(x+Math.cos(th)*sg*.5,y+Math.sin(th)*sg*.2,n);if(!best||sc>best.sc)best={x,y,sc,nx:Math.cos(th)*sg,ny:Math.sin(th)*sg}}
-  const anc=best.nx>.35?'start':best.nx<-.35?'end':'middle',dy=best.ny>.35?.22:best.ny<-.35?-.06:.09;
-  s+='<text class="pl-lbl'+(multi||term?' term':' minor')+'" x="'+f3(best.x)+'" y="'+f3(best.y+dy)+'" text-anchor="'+anc+'">'+esc(n.name)+'</text></g>';
+  const cls='pl-lbl'+(multi||term?' term':' minor');
+  if(Math.abs(best.ny)>.7){ // ligne horizontale : étiquette en biais, comme sur les plans de métro
+   const x=f3(best.x),y=f3(best.y+(best.ny>0?.08:0));
+   s+='<text class="'+cls+'" x="'+x+'" y="'+y+'" text-anchor="'+(best.ny<0?'start':'end')+'" transform="rotate(-40 '+x+' '+y+')">'+esc(n.name)+'</text></g>';
+  }else{
+   const anc=best.nx>.35?'start':best.nx<-.35?'end':'middle',dy=best.ny>.35?.22:best.ny<-.35?-.06:.09;
+   s+='<text class="'+cls+'" x="'+f3(best.x)+'" y="'+f3(best.y+dy)+'" text-anchor="'+anc+'">'+esc(n.name)+'</text></g>';
+  }
  }
  // pastilles de ligne aux terminus
  for(const n of ns)for(const l of n.lines)if(n.deg[l]===1){const e=plan.edges.find(e=>(e.a===n.k||e.b===n.k)&&e.lines.has(l));if(!e)continue;
